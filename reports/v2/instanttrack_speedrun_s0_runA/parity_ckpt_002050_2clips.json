@@ -1,0 +1,60 @@
+{
+  "a": {
+    "path": "/content/runs/g4_s0/v2/_parity_serial_2clips.json",
+    "algorithm": "InstantTrack-v1.4-speedrun-FULL_COLLISION",
+    "workers": 2
+  },
+  "b": {
+    "path": "/content/runs/g4_s0/v2/_parity_batched_2clips.json",
+    "algorithm": "InstantTrack-v1.4-speedrun-FULL_COLLISION",
+    "workers": "batched(num_envs=2)"
+  },
+  "tol_return": 0.01,
+  "tol_terms": 0.01,
+  "clips_compared": 2,
+  "clips_mismatched": 1,
+  "max_abs_return_diff": 0.047919785036557694,
+  "max_abs_term_diff": 0.0010140317801364744,
+  "aggregate_return_a": 0.7837420132680721,
+  "aggregate_return_b": 0.8124857268436032,
+  "abs_aggregate_diff": 0.02874371357553107,
+  "verdict": "FAIL",
+  "per_clip": [
+    {
+      "clip": "dance1_subject1",
+      "return_a": 0.6806870115512552,
+      "return_b": 0.7286067965878129,
+      "abs_return_diff": 0.047919785036557694,
+      "failed_a": true,
+      "failed_b": true,
+      "alive_steps_a": 5377,
+      "alive_steps_b": 5811,
+      "fall_step_a": 5377,
+      "fall_step_b": 5811,
+      "fall_terms_a": [
+        "root_tilt"
+      ],
+      "fall_terms_b": [
+        "root_tilt"
+      ],
+      "max_abs_term_diff": 0.0004749452931417609,
+      "match": false
+    },
+    {
+      "clip": "walk1_subject1",
+      "return_a": 0.886797014984889,
+      "return_b": 0.8963646570993935,
+      "abs_return_diff": 0.009567642114504449,
+      "failed_a": false,
+      "failed_b": false,
+      "alive_steps_a": 13064,
+      "alive_steps_b": 13064,
+      "fall_step_a": null,
+      "fall_step_b": null,
+      "fall_terms_a": [],
+      "fall_terms_b": [],
+      "max_abs_term_diff": 0.0010140317801364744,
+      "match": true
+    }
+  ]
+}

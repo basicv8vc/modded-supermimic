@@ -1,0 +1,77 @@
+{
+  "run": "instanttrack_speedrun_s0 (record run B: launch.sh train, PRESET[speedrun], seed 0, training commit be5f8e12c4ff8122922dc23902ec5dff0903f7a0)",
+  "selection": "earliest checkpoint with a full 40-clip referee run at 0/40 and >= 0.82 (as records 001-003), screened with 2 replicas; every referee run of the checkpoints evaluated is listed",
+  "selected": {
+    "label": "ckpt_002250 (referee run 2)",
+    "iter": 2250,
+    "wall_s": 175.94,
+    "json": "ckpt_002250_rep_v2.json",
+    "checkpoint_sha256": "643de962b54ebfbdaf2478ad5d592ff683f1551bdc684d15725232aa499badc6",
+    "aggregate_return": 0.8268312441177207,
+    "failed_clips": 0,
+    "failed_names": [],
+    "evaluation_wall_s": 774.1677487979996
+  },
+  "evaluated": [
+    {
+      "label": "ckpt_002150",
+      "iter": 2150,
+      "wall_s": 167.97,
+      "json": "ckpt_002150_v2.json",
+      "checkpoint_sha256": "002eefc54992bf91c80509afc52ad7e95534a17aa98e262c860b28d06aaecbd3",
+      "aggregate_return": 0.8227190755900662,
+      "failed_clips": 1,
+      "failed_names": [
+        "dance1_subject1"
+      ],
+      "evaluation_wall_s": 790.5585797679996
+    },
+    {
+      "label": "ckpt_002200",
+      "iter": 2200,
+      "wall_s": 172.3,
+      "json": "ckpt_002200_v2.json",
+      "checkpoint_sha256": "c49b96b81694c917c48dfe43a8911754b7c488101e36033c56cb36869c2e4bda",
+      "aggregate_return": 0.8072114047403526,
+      "failed_clips": 4,
+      "failed_names": [
+        "fallAndGetUp1_subject1",
+        "fallAndGetUp1_subject5",
+        "fight1_subject3",
+        "jumps1_subject2"
+      ],
+      "evaluation_wall_s": 794.9754092919993
+    },
+    {
+      "label": "ckpt_002250 (referee run 1)",
+      "iter": 2250,
+      "wall_s": 175.94,
+      "json": "ckpt_002250_v2.json",
+      "checkpoint_sha256": "643de962b54ebfbdaf2478ad5d592ff683f1551bdc684d15725232aa499badc6",
+      "aggregate_return": 0.8274311848453035,
+      "failed_clips": 1,
+      "failed_names": [
+        "jumps1_subject2"
+      ],
+      "evaluation_wall_s": 793.3272249909987
+    },
+    {
+      "label": "ckpt_002250 (referee run 2)",
+      "iter": 2250,
+      "wall_s": 175.94,
+      "json": "ckpt_002250_rep_v2.json",
+      "checkpoint_sha256": "643de962b54ebfbdaf2478ad5d592ff683f1551bdc684d15725232aa499badc6",
+      "aggregate_return": 0.8268312441177207,
+      "failed_clips": 0,
+      "failed_names": [],
+      "evaluation_wall_s": 774.1677487979996
+    }
+  ],
+  "parity_2clips": {
+    "json": "parity_ckpt_002250_2clips.json",
+    "verdict": "PASS",
+    "clips_mismatched": 0,
+    "max_abs_return_diff": 0.0028355421362609157,
+    "max_abs_term_diff": 0.00040876610068173473
+  }
+}
