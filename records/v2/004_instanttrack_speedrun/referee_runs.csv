@@ -1,0 +1,22 @@
+run,iteration,training_wall_s,json,aggregate_return,failed_clips,failed,checkpoint_sha256,training_commit,note
+"B (record run, be5f8e1)",2150,167.97,instanttrack_speedrun_s0/ckpt_002150_v2.json,0.82272,1,dance1_subject1,002eefc54992bf91c80509afc52ad7e95534a17aa98e262c860b28d06aaecbd3,be5f8e12c4ff,
+"B (record run, be5f8e1)",2200,172.3,instanttrack_speedrun_s0/ckpt_002200_v2.json,0.80721,4,fallAndGetUp1_subject1 fallAndGetUp1_subject5 fight1_subject3 jumps1_subject2,c49b96b81694c917c48dfe43a8911754b7c488101e36033c56cb36869c2e4bda,be5f8e12c4ff,
+"B (record run, be5f8e1)",2250,175.94,instanttrack_speedrun_s0/ckpt_002250_rep_v2.json,0.82683,0,,643de962b54ebfbdaf2478ad5d592ff683f1551bdc684d15725232aa499badc6,be5f8e12c4ff,
+"B (record run, be5f8e1)",2250,175.94,instanttrack_speedrun_s0/ckpt_002250_v2.json,0.82743,1,jumps1_subject2,643de962b54ebfbdaf2478ad5d592ff683f1551bdc684d15725232aa499badc6,be5f8e12c4ff,
+A (5ea291b),1800,141.62,instanttrack_speedrun_s0_runA/ckpt_001800_v2.json,0.79988,3,dance1_subject1 fallAndGetUp2_subject3 walk2_subject1,0c4ce405bc10a10cad35a19f842960b31a8ae4bcde9d53cd7e082fdc215f1261,5ea291bb72cf,
+A (5ea291b),2000,157.57,instanttrack_speedrun_s0_runA/ckpt_002000_v2.json,0.81688,1,dance1_subject1,f6faf2cec4788cc294356f728084ab2c6a2ac99e075208cfb4938803871a9265,5ea291bb72cf,
+A (5ea291b),2050,162.05,instanttrack_speedrun_s0_runA/ckpt_002050_rep_v2.json,0.81958,1,dance1_subject1,0cd9a56378e6a710fe8aa97896d35950fc16de1950c6e4f5934c84bc292d3b82,5ea291bb72cf,
+A (5ea291b),2050,162.05,instanttrack_speedrun_s0_runA/ckpt_002050_v2.json,0.81852,1,dance1_subject1,0cd9a56378e6a710fe8aa97896d35950fc16de1950c6e4f5934c84bc292d3b82,5ea291bb72cf,
+A (5ea291b),2050,162.05,,0.82045,0,,0cd9a56378e6a710fe8aa97896d35950fc16de1950c6e4f5934c84bc292d3b82,be5f8e12c4ff,first round; JSON not committed: it records training commit be5f8e1 instead of 5ea291b
+A (5ea291b),2100,165.83,instanttrack_speedrun_s0_runA/ckpt_002100_rep_v2.json,0.81718,2,dance1_subject1 jumps1_subject5,254ed8d3562c8b73deef16662cc3e097c8771f5e8a890924ed5b5509ec9306bf,5ea291bb72cf,
+A (5ea291b),2100,165.83,instanttrack_speedrun_s0_runA/ckpt_002100_v2.json,0.82271,0,,254ed8d3562c8b73deef16662cc3e097c8771f5e8a890924ed5b5509ec9306bf,5ea291bb72cf,
+A (5ea291b),2100,165.83,,0.82334,0,,254ed8d3562c8b73deef16662cc3e097c8771f5e8a890924ed5b5509ec9306bf,be5f8e12c4ff,first round; JSON not committed: it records training commit be5f8e1 instead of 5ea291b
+A (5ea291b),2350,186.38,,0.82546,1,walk2_subject1,c82b891a73da4fb91b07b590735bf7ac9343df77610f217b8d222b4733b571f5,be5f8e12c4ff,first round; JSON not committed: it records training commit be5f8e1 instead of 5ea291b
+A (5ea291b),2400,190.42,,0.81604,2,fight1_subject3 walk2_subject1,cedfafbf42c6a15eebbde0756dd4948ba2e2add74cd9139dcc3a6c94d4fdad9f,be5f8e12c4ff,first round; JSON not committed: it records training commit be5f8e1 instead of 5ea291b
+A (5ea291b),2450,194.87,,0.82419,1,jumps1_subject5,ef7c3afba6f83754523f6f9069a514cee25ec414443c2ff080e5f58766c409e5,be5f8e12c4ff,first round; JSON not committed: it records training commit be5f8e1 instead of 5ea291b
+A (5ea291b),2500,198.52,instanttrack_speedrun_s0_runA/ckpt_002500_rep_v2.json,0.79873,2,fight1_subject3 fightAndSports1_subject1,d8069f5fc55b5ede7a098afceb9564d63846a613b85f9f939e9d0bda3c7b85bb,5ea291bb72cf,
+A (5ea291b),2500,198.52,instanttrack_speedrun_s0_runA/ckpt_002500_v2.json,0.82966,0,,d8069f5fc55b5ede7a098afceb9564d63846a613b85f9f939e9d0bda3c7b85bb,5ea291bb72cf,
+A (5ea291b),2550,203.01,instanttrack_speedrun_s0_runA/ckpt_002550_v2.json,0.82535,1,run1_subject5,c66213320e0d6bb4129227a8d927bbc4778395a6e78b4c495f1868178e409be4,5ea291bb72cf,
+A (5ea291b),2600,207.0,instanttrack_speedrun_s0_runA/ckpt_002600_v2.json,0.81894,1,fight1_subject3,7a07e30d2220bd8bd703376f8d1c605795050373beb6d727f6e6e2f9ea47608f,5ea291bb72cf,
+A (5ea291b),2650,211.04,instanttrack_speedrun_s0_runA/ckpt_002650_rep_v2.json,0.82109,2,jumps1_subject5 run1_subject5,afab326e3246d9645975f3ee9226e7d6118538ed06b2c123dbb3b06cc46d28be,5ea291bb72cf,
+A (5ea291b),2650,211.04,instanttrack_speedrun_s0_runA/ckpt_002650_v2.json,0.83007,0,,afab326e3246d9645975f3ee9226e7d6118538ed06b2c123dbb3b06cc46d28be,5ea291bb72cf,

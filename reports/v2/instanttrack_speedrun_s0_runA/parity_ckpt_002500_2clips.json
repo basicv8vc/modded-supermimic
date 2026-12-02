@@ -1,0 +1,56 @@
+{
+  "a": {
+    "path": "/content/runs/g4_s0/v2/_parity_serial_2clips.json",
+    "algorithm": "InstantTrack-v1.4-speedrun-FULL_COLLISION",
+    "workers": 2
+  },
+  "b": {
+    "path": "/content/runs/g4_s0/v2/_parity_batched_2clips.json",
+    "algorithm": "InstantTrack-v1.4-speedrun-FULL_COLLISION",
+    "workers": "batched(num_envs=2)"
+  },
+  "tol_return": 0.01,
+  "tol_terms": 0.01,
+  "clips_compared": 2,
+  "clips_mismatched": 0,
+  "max_abs_return_diff": 0.005897170301145782,
+  "max_abs_term_diff": 0.0006247760061385303,
+  "aggregate_return_a": 0.8520551105561333,
+  "aggregate_return_b": 0.8550484060629184,
+  "abs_aggregate_diff": 0.0029932955067851763,
+  "verdict": "PASS",
+  "per_clip": [
+    {
+      "clip": "dance1_subject1",
+      "return_a": 0.8173160192604995,
+      "return_b": 0.8174054399729239,
+      "abs_return_diff": 8.942071242445948e-05,
+      "failed_a": false,
+      "failed_b": false,
+      "alive_steps_a": 6573,
+      "alive_steps_b": 6573,
+      "fall_step_a": null,
+      "fall_step_b": null,
+      "fall_terms_a": [],
+      "fall_terms_b": [],
+      "max_abs_term_diff": 4.866752636305022e-05,
+      "match": true
+    },
+    {
+      "clip": "walk1_subject1",
+      "return_a": 0.886794201851767,
+      "return_b": 0.8926913721529128,
+      "abs_return_diff": 0.005897170301145782,
+      "failed_a": false,
+      "failed_b": false,
+      "alive_steps_a": 13064,
+      "alive_steps_b": 13064,
+      "fall_step_a": null,
+      "fall_step_b": null,
+      "fall_terms_a": [],
+      "fall_terms_b": [],
+      "max_abs_term_diff": 0.0006247760061385303,
+      "match": true
+    }
+  ]
+}
