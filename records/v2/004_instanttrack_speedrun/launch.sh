@@ -7,11 +7,13 @@
 #   bash records/v2/004_instanttrack_speedrun/launch.sh train          # PRESET[speedrun], seed $SEED
 #   bash records/v2/004_instanttrack_speedrun/launch.sh screen         # checkpoints 1500-3000, 2 replicas, batched
 #   bash records/v2/004_instanttrack_speedrun/launch.sh eval ITER...   # frozen referee, 40 clips, batched
+#   SUFFIX=_rep bash records/v2/004_instanttrack_speedrun/launch.sh eval ITER  # rerun referee, save to ckpt_<ITER>_rep_v2.json
 #   bash records/v2/004_instanttrack_speedrun/launch.sh parity ITER    # 2-clip serial vs batched referee
 #   bash records/v2/004_instanttrack_speedrun/launch.sh earliest       # referee on the first clean screen + 2 before, parity
 #
 # Env: SEED (0), BUDGET_MIN (6, minutes on the training clock), CKPT_EVERY (50), IT (InstantTrack checkout),
-#      RUN (log directory), SKIP_PIP=1 (runtime already installed), PAR (4, referee evaluations at a time).
+#      RUN (log directory), SKIP_PIP=1 (runtime already installed), PAR (4, referee evaluations at a time),
+#      SUFFIX (empty; optional filename suffix for `eval`, e.g. SUFFIX=_rep to preserve earlier referee reports).
 #
 # The training code is InstantTrack v1.4.0 (b9512a96) plus instanttrack_speedrun.patch (3 commits by brunosag,
 # applied with `git am`, which reproduces their commit hashes; the last one is the training commit).
@@ -102,16 +104,17 @@ evaluate() {  # 40 clips, batched, $PAR checkpoints at a time. The referee polic
   gpu=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1 | sed 's/^NVIDIA //; s/ Server Edition$//')
   nt=$(( $(nproc) / ${PAR:-4} )); [ "$nt" -ge 1 ] || nt=1
   export OMP_NUM_THREADS=$nt OPENBLAS_NUM_THREADS=$nt MKL_NUM_THREADS=$nt
+  local sfx=${SUFFIX:-}
   for it in "$@"; do
     local i
     i=$(printf "%06d" "$it")
-    referee "$it" "$RUN/v2/ckpt_${i}_v2.json" --backend batched --batch-envs 40 --gpu-name "$gpu" --gpu-count 1 \
-      > "$RUN/v2/ckpt_${i}.log" 2>&1 &
+    referee "$it" "$RUN/v2/ckpt_${i}${sfx}_v2.json" --backend batched --batch-envs 40 --gpu-name "$gpu" --gpu-count 1 \
+      > "$RUN/v2/ckpt_${i}${sfx}.log" 2>&1 &
     while [ "$(jobs -rp | wc -l)" -ge "${PAR:-4}" ]; do wait -n || true; done
   done
   wait
   for it in "$@"; do
-    python3 - "$RUN/v2/ckpt_$(printf "%06d" "$it")_v2.json" <<'PY' | tee -a "$RUN/v2/summary.txt"
+    python3 - "$RUN/v2/ckpt_$(printf "%06d" "$it")${sfx}_v2.json" <<'PY' | tee -a "$RUN/v2/summary.txt"
 import json, sys
 d = json.load(open(sys.argv[1])); ev, ck = d["evaluation"], d["checkpoints"][0]
 fails = [c["clip"] for c in ck["per_clip"] if c["failed"]]
@@ -156,7 +159,7 @@ for it in sys.argv[2:]:
         print(it); break
 PY
 )
-  if [ -n "$sel" ]; then echo "earliest referee pass: $sel"; parity "$sel"; else echo "no referee pass among $its" >&2; fi
+  if [ -n "$sel" ]; then echo "earliest referee pass: $sel"; parity "$sel"; else echo "no referee pass among $its" >&2; return 1; fi
 }
 
 case "${1:-all}" in
