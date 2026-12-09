@@ -82,6 +82,28 @@
         "Earliest 0/40 failed + >=0.82 checkpoint at iter 2,300: 405.23 s raw wall-clock (6m 45s, including 201.07 s initial torch.compile/CUDA-graph warmup recorded at it 1 in eval.csv -> ~204.16 s / 3m 24s net training wall). Adjacent ckpt_002466 achieved 0.82461 (0/40, 420.22 s) and endpoint ckpt_007920 achieved 0.84308 (0/40, 900.10 s).",
         "2-clip Option B vs serial parity check (instanttrack_v14_s0/parity_ckpt_002300_2clips.json) PASSED 2/2 clips (dance1_subject1: 0.80566 vs 0.80592; walk1_subject1: 0.87644 vs 0.87375; max|delta_return|=2.689e-3, max|delta_term|=2.246e-4)."
       ]
+    },
+    {
+      "aggregate_normalized_return": 0.8268312441177207,
+      "algorithm": "InstantTrack-v1.4-speedrun-FULL_COLLISION",
+      "audit": "FORMAT_VALID_PENDING_PHYSICS_AUDIT",
+      "backend": "batched(num_envs=40)",
+      "checkpoint_sha256": "643de962b54ebfbdaf2478ad5d592ff683f1551bdc684d15725232aa499badc6",
+      "failed_clips": 0,
+      "notes": [
+        "Colab G4 run instanttrack_speedrun_s0 (records/v2/004_instanttrack_speedrun/launch.sh train): InstantTrack v1.4.0 @ b9512a96d4e82e6ddea9a6de3b03276888bbcb2c + records/v2/004_instanttrack_speedrun/instanttrack_speedrun.patch (training commit be5f8e12c4ff8122922dc23902ec5dff0903f7a0), PRESET[speedrun] = PRESET[instanttrack] + --precompile --eprobe_lean --strip_sensors, --seed 0, G1 constants patched to frozen V2 FULL_COLLISION assets/g1/g1.xml and pinned 40 LAFAN1 CSVs.",
+        "Earliest 0/40 failed + >=0.82 checkpoint at iter 2,250: 175.94 s (2m 56s) training wall-clock from t_start; one-time torch.compile / CUDA-graph work runs before t_start (--precompile), so raw = net. Record 003 reached iter 2,250 at ~401 s raw / ~200 s net.",
+        "Referee runs are not bitwise reproducible at the threshold: a second batched run of the same checkpoint gave 0.82743 with 1/40 (jumps1_subject2); every referee run of both training runs is listed in records/v2/004_instanttrack_speedrun/referee_runs.csv.",
+        "2-clip Option B vs serial parity check (instanttrack_speedrun_s0/parity_ckpt_002250_2clips.json) PASSED 2/2 clips (dance1_subject1: 0.81996 vs 0.82280; walk1_subject1: 0.88755 vs 0.88969; max|delta_return|=2.836e-3, max|delta_term|=4.088e-4)."
+      ],
+      "path": "instanttrack_speedrun_s0/ckpt_002250_rep_v2.json",
+      "report_scope": "acceptance",
+      "seed": 0,
+      "submission_eligible": true,
+      "target_hardware_met": true,
+      "training_commit": "be5f8e12c4ff8122922dc23902ec5dff0903f7a0",
+      "training_wall_s": 175.94,
+      "upstream_repo": "https://github.com/Huy-Quang-Dao/InstantTrack"
     }
   ],
   "note": "V2 is an independent protocol on RTX PRO 6000 Blackwell (sm_120). V1 records in ../ stay untouched and MUST NOT be compared directly against V2. Diagnostic ablations and historical L4/A100 preflight artifacts are listed separately below with submission_eligible=false and never enter records[].",

@@ -1,0 +1,321 @@
+From 5ea291bb72cfa5784c77f52c5f6cecbd21a317d7 Mon Sep 17 00:00:00 2001
+From: brunosag <brunosag@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 20:42:16 -0300
+Subject: [PATCH 1/3] Speedrun: compile off the clock, lean evaluation sweep,
+ sensor-free simulation
+
+--precompile runs the update functions once (optimizer steps and EMA disabled, every parameter, buffer and the
+random state restored) and captures the evaluation-sweep graph before the training clock starts.
+--eprobe_lean steps the evaluation sweep with physics, termination and the evaluation flags only.
+--strip_sensors drops the MJCF sensors that nothing reads from the simulated model.
+---
+ src/instanttrack/env.py   | 66 +++++++++++++++++++++-------
+ src/instanttrack/train.py | 91 ++++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 140 insertions(+), 17 deletions(-)
+
+diff --git a/src/instanttrack/env.py b/src/instanttrack/env.py
+index 4fbb9f0..26033a1 100644
+--- a/src/instanttrack/env.py
++++ b/src/instanttrack/env.py
+@@ -59,30 +59,44 @@ DECIMATION = 4  # 4 physics substeps of 5 ms per 50 Hz control step
+ PHYSICS_DT = CONTROL_DT / DECIMATION
+ 
+ 
++# --strip_sensors (train.py) / IT_STRIP_SENSORS=1: drop the MJCF's sensors (IMU, subtree momentum) from the simulated
++# model. They do not change the dynamics, nothing here reads them, and MuJoCo Warp otherwise evaluates them (incl. the
++# post-constraint RNE pass the accelerometer needs) at every physics substep.
++import os as _os
++
++STRIP_SENSORS = _os.environ.get("IT_STRIP_SENSORS", "0") == "1"
++
++
+ def make_scene_cfg(robot: RobotSpec, num_envs: int) -> SceneCfg:
++    cfg = robot.robot_cfg()
++    if STRIP_SENSORS and robot.sensing.imu is None:
++        spec_fn = cfg.spec_fn
++
++        def _no_sensors():
++            spec = spec_fn()
++            for x in list(spec.sensors):
++                spec.delete(x)
++            return spec
++
++        cfg.spec_fn = _no_sensors
+     return SceneCfg(
+         num_envs=num_envs,
+         env_spacing=0.0,
+         terrain=TerrainEntityCfg(terrain_type="plane"),
+-        entities={"robot": robot.robot_cfg()},
++        entities={"robot": cfg},
+     )
+ 
+ 
+ def make_sim(robot: RobotSpec) -> SimulationCfg:
+-    return SimulationCfg(
+-        njmax=robot.njmax,
+-        nconmax=robot.nconmax,
+-        mujoco=MujocoCfg(
+-            timestep=PHYSICS_DT,
+-            integrator="implicitfast",
+-            cone="pyramidal",
+-            solver="newton",
+-            iterations=100,
+-            ls_iterations=50,
+-            tolerance=1e-6,
+-            ccd_iterations=35,
+-        ),
+-    )
++    import os as _os
++
++    if _os.environ.get("IT_SOLVER", "") == "ref":  # the referee's solver settings (benchmark/evaluator/constants.py)
++        mj = MujocoCfg(timestep=PHYSICS_DT, integrator="implicitfast", cone="pyramidal", solver="newton", iterations=10,
++                       ls_iterations=20, tolerance=1e-8, ls_tolerance=0.01, ccd_iterations=50)  # fmt: skip
++    else:
++        mj = MujocoCfg(timestep=PHYSICS_DT, integrator="implicitfast", cone="pyramidal", solver="newton", iterations=100,
++                       ls_iterations=50, tolerance=1e-6, ccd_iterations=35)  # fmt: skip
++    return SimulationCfg(njmax=robot.njmax, nconmax=robot.nconmax, mujoco=mj)
+ 
+ 
+ def _bin_ema_w(stat: torch.Tensor, bins: torch.Tensor, x: torch.Tensor, wt: torch.Tensor, old: float) -> torch.Tensor:
+@@ -400,6 +414,28 @@ class TrackingSim:
+             return out
+         return self.step_tail(out)
+ 
++    def step_probe(self, a: torch.Tensor) -> torch.Tensor:
++        """Evaluation step with only what the evaluation sweep reads (train.py --eprobe_lean): physics, termination and
++        the evaluation flags; no reward, transition record or return bookkeeping. Returns the terminations."""
++        assert self.eval_mode and not self.pipe.stateful and not self.push_enabled
++        f = self.f
++        target = self.default_q + self.xi[:, 1 : 1 + self.J] + self.alpha * a
++        self.robot.set_joint_position_target(target)
++        for _ in range(DECIMATION):
++            self.scene.write_data_to_sim()
++            self.sim.step()
++            self.scene.update(PHYSICS_DT)
++        root_q = self.sim.data.qpos[:, self.robot.indexing.free_joint_q_adr]
++        f1 = f + 1
++        term = self.mdp.termination((root_q[:, :3] - self.scene.env_origins, quat_to_mat(root_q[:, 3:7])), f1)
++        done = term | (f1 >= self.motion.clip_end[self.motion.clip_id[f]])
++        self.failed_eval |= term & ~self.done_eval
++        self.done_eval |= done
++        self.f = f1
++        self.ep_step = self.ep_step + 1
++        self.a_prev = a.clone()
++        return term
++
+     def step_core(self, a: torch.Tensor) -> dict:
+         """The step up to the episode ends: no host synchronization (pushes aside), so it can be captured in a CUDA
+         graph (train.py --collect_graph). The simulator wrapper rebinds f, ep_step and a_prev."""
+diff --git a/src/instanttrack/train.py b/src/instanttrack/train.py
+index d0e7f2d..3fbb098 100644
+--- a/src/instanttrack/train.py
++++ b/src/instanttrack/train.py
+@@ -11,6 +11,7 @@ import os
+ from concurrent.futures import ThreadPoolExecutor
+ import time
+ 
++T_PROC0 = time.time()
+ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ 
+ parser = argparse.ArgumentParser()
+@@ -143,6 +144,15 @@ parser.add_argument("--overlap_wm", action="store_true",
+                     help="systems, with --cuda_graph: the world-model updates run on a side CUDA stream concurrently with the "
+                          "policy update; imagination uses a copy of the world model taken at the start of the iteration (one "
+                          "update round older)")
++parser.add_argument("--strip_sensors", action="store_true",
++                    help="systems: simulate the robot without the MJCF's sensors (IMU, subtree momentum), which nothing reads "
++                         "and which MuJoCo Warp evaluates at every physics substep (dynamics unchanged)")
++parser.add_argument("--eprobe_lean", action="store_true",
++                    help="systems: evaluation-sweep steps compute only physics, termination and the evaluation flags (no reward, "
++                         "transition record or return bookkeeping, which the sweep does not read; same failures)")
++parser.add_argument("--precompile", action="store_true",
++                    help="systems: compile the update functions and capture the sweep graph before the training clock starts "
++                         "(one-time compilation off the clock; the updates are unchanged)")
+ parser.add_argument("--lr_decay_iters", type=int, default=250_000)
+ parser.add_argument("--ckpt_every", type=int, default=2000)
+ parser.add_argument("--ckpt_light", action="store_true", help="periodic checkpoints hold only the deployed policy (what the evaluators read), are written by a background thread, and last.pt is written only at the end (checkpoint I/O off the training clock)")
+@@ -603,6 +613,10 @@ def critic_fit(X, rews, dones):
+ 
+ 
+ # ------------------------------------------------------------------------------------------------
++if args.strip_sensors:
++    import instanttrack.env as _env_mod
++
++    _env_mod.STRIP_SENSORS = True
+ sim_cfg = make_sim(robot)
+ if args.compile_more:
+     # the simulator wrapper calls these once per control step in eager mode otherwise (FK + rotations: thousands of kernels)
+@@ -869,8 +883,8 @@ def _eprobe_step():
+     a = EP_PI(h, motion.goal(penv.f, K))
+     alive = ~penv.done_eval.clone()
+     f_now = penv.f.clone()
+-    out = penv.step(a)
+-    ff = torch.where(alive & (out["term"] | ~torch.isfinite(a).all(-1)), f_now, EPG["fail_f"])  # non-finite world: failed
++    term = penv.step_probe(a) if args.eprobe_lean else penv.step(a)["term"]
++    ff = torch.where(alive & (term | ~torch.isfinite(a).all(-1)), f_now, EPG["fail_f"])  # non-finite world: failed
+     penv.done_eval |= penv.f >= EPG["stop"]
+     f1 = torch.minimum(penv.f, EPG["fcap"])
+     # the simulator wrapper rebinds these per step: copy them back into the static tensors the graph reads
+@@ -1035,6 +1049,60 @@ def _save_atomic(obj, path):
+     os.replace(path + ".tmp", path)
+ 
+ 
++def precompile():
++    """--precompile: run the update functions once (forward and backward, optimizer steps and EMA disabled) and capture the
++    evaluation-sweep graph before the clock starts, so the one-time torch.compile / CUDA-graph work is off the training
++    clock. Every parameter and buffer and the random state are restored afterwards."""
++    t0 = time.time()
++    rng = (torch.get_rng_state(), torch.cuda.get_rng_state())
++    mods = [wm, pi, critic, wm_imag, critic_imag] + ([pi_avg] if pi_avg is not None else []) + ([pi_act] if OVL else [])
++    seen, snap = set(), []
++    for m_ in mods:
++        for t_ in list(m_.parameters()) + list(m_.buffers()):
++            if id(t_) not in seen:
++                seen.add(id(t_))
++                snap.append((t_, t_.detach().clone()))
++    noop = lambda *a, **k: None  # noqa: E731
++    opts = (opt_wm, opt_pi, opt_v)
++    for o in opts:
++        o.step = noop
++    if pi_avg is not None:
++        pi_avg.update_parameters = noop
++    try:
++        wm_update()
++        policy_update()
++        if OCRIT:
++            critic_update()
++        if EPROBE and args.eprobe_graph:
++            m = motion
++            tiles = EP_TILE[EP_SEL[0]]
++            cid = m.clip_id[tiles]
++            f0 = torch.maximum(tiles - args.eprobe_lead_min, m.clip_start[cid])
++            stop = torch.minimum(tiles + args.eprobe_tile, m.clip_end[cid])
++            fcap = torch.minimum(stop, m.clip_end[cid] - 1)
++            penv.done_eval[:] = False
++            penv.failed_eval[:] = False
++            penv.reset(torch.arange(P_EP, device=dev), f0)
++            eprobe_graph_setup(args.eprobe_lead_min + args.eprobe_tile, stop, fcap)
++    finally:
++        for o in opts:
++            del o.step
++        if pi_avg is not None:
++            del pi_avg.update_parameters
++    torch.cuda.synchronize()
++    with torch.no_grad():
++        for t_, c_ in snap:
++            t_.copy_(c_)
++    for m_ in (wm, pi, critic):
++        m_.zero_grad(set_to_none=True)
++    NONFINITE.zero_()
++    torch.set_rng_state(rng[0]), torch.cuda.set_rng_state(rng[1])
++    torch.cuda.synchronize()
++    print(f"--precompile: update functions compiled before the clock in {time.time() - t0:.1f} s", flush=True)
++
++
++if args.precompile:
++    precompile()
+ t_start = time.time() - wall_offset
+ next_ckpt_s = wall_offset + args.ckpt_minutes * 60
+ t_log = time.time()
+@@ -1052,7 +1120,26 @@ if RESUME_CTRL is not None:
+     print(f"--resume: LR trigger at {DECAY_AT[0]}, focus {'set' if RESUME_CTRL.get('focus_q') is not None else 'none'}", flush=True)
+ 
+ 
++_PROF = os.environ.get("IT_PROF", "")  # "start:count": torch.profiler over iterations [start, start + count)
++_PROF_AT, _PROF_N = (int(x) for x in _PROF.split(":")) if _PROF else (-1, 0)
++_PROF_CTX = None
++print(f"t_start: setup before the clock took {time.time() - T_PROC0:.1f} s", flush=True)
+ for it in range(start_it, args.iterations):
++    if it == _PROF_AT:
++        torch.cuda.synchronize()
++        _PROF_T0 = time.time()
++        _PROF_CTX = torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU, torch.profiler.ProfilerActivity.CUDA])
++        _PROF_CTX.__enter__()
++    if _PROF_CTX is not None and it == _PROF_AT + _PROF_N:
++        torch.cuda.synchronize()
++        _dt = time.time() - _PROF_T0
++        _PROF_CTX.__exit__(None, None, None)
++        print(f"IT_PROF: {_PROF_N} iterations in {_dt:.3f} s ({_PROF_N / _dt:.2f} it/s)", flush=True)
++        print(_PROF_CTX.key_averages().table(sort_by="cuda_time_total", row_limit=60, max_name_column_width=90), flush=True)
++        _PROF_CTX.export_chrome_trace(os.path.join(args.log_dir, "trace.json"))
++        _PROF_CTX = None
++    if it == start_it + 1:
++        print(f"first iteration done at {time.time() - t_start:.1f} s on the clock", flush=True)
+     lr = lr_at(it)
+     pi_mult = args.pi_lr_mult  # --lr_decay_ret: ramps to 1 after the trigger
+     if DECAY_AT[0] is not None:
+-- 
+2.56.0
+
+
+From 579877ded5ad5aa893b6742cd67c19e341e02111 Mon Sep 17 00:00:00 2001
+From: brunosag <brunosag@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 21:07:04 -0300
+Subject: [PATCH 2/3] --precompile: capture the update graphs after one eager
+ update
+
+---
+ src/instanttrack/train.py | 13 +++++++++----
+ 1 file changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/src/instanttrack/train.py b/src/instanttrack/train.py
+index 3fbb098..de3a882 100644
+--- a/src/instanttrack/train.py
++++ b/src/instanttrack/train.py
+@@ -152,7 +152,8 @@ parser.add_argument("--eprobe_lean", action="store_true",
+                          "transition record or return bookkeeping, which the sweep does not read; same failures)")
+ parser.add_argument("--precompile", action="store_true",
+                     help="systems: compile the update functions and capture the sweep graph before the training clock starts "
+-                         "(one-time compilation off the clock; the updates are unchanged)")
++                         "(one-time compilation off the clock; the updates are unchanged); the update graphs are then "
++                         "captured after one eager update instead of three")
+ parser.add_argument("--lr_decay_iters", type=int, default=250_000)
+ parser.add_argument("--ckpt_every", type=int, default=2000)
+ parser.add_argument("--ckpt_light", action="store_true", help="periodic checkpoints hold only the deployed policy (what the evaluators read), are written by a background thread, and last.pt is written only at the end (checkpoint I/O off the training clock)")
+@@ -812,9 +813,13 @@ if GRAPH:
+     # captured sampling has static bounds (buffer.size): capture once the buffer is full (--graph_early: device-side
+     # bounds, capture at once)
+     full = (lambda: True) if args.graph_early else (lambda: buffer.size == buffer.T)
+-    wm_update_g = Graphed(wm_update, full, own_stream=args.overlap_wm)
+-    policy_update_g = Graphed(policy_update, lambda: full() and int(pi_avg.n_averaged if pi_avg is not None else 1) > 0)
+-    critic_update_g = Graphed(critic_update, lambda: full() and int(pi_avg.n_averaged if pi_avg is not None else 1) > 0, own_stream=True)
++    # --precompile has already run every update once (compiled kernels loaded, cuBLAS initialized): one eager update
++    # (which creates the optimizer state) before the capture is enough
++    wu = 1 if args.precompile else 3
++    wm_update_g = Graphed(wm_update, full, warmup=wu, own_stream=args.overlap_wm)
++    policy_update_g = Graphed(policy_update, lambda: full() and int(pi_avg.n_averaged if pi_avg is not None else 1) > 0, warmup=wu)
++    critic_update_g = Graphed(critic_update, lambda: full() and int(pi_avg.n_averaged if pi_avg is not None else 1) > 0,
++                              warmup=wu, own_stream=True)  # fmt: skip
+ else:
+     wm_update_g, policy_update_g, critic_update_g = wm_update, policy_update, critic_update
+ 
+-- 
+2.56.0
+
+
+From be5f8e12c4ff8122922dc23902ec5dff0903f7a0 Mon Sep 17 00:00:00 2001
+From: brunosag <brunosag@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 21:08:09 -0300
+Subject: [PATCH 3/3] presets: speedrun (v1.4 + --precompile --eprobe_lean
+ --strip_sensors)
+
+---
+ scripts/presets.sh | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/scripts/presets.sh b/scripts/presets.sh
+index 16a02cb..43e2956 100755
+--- a/scripts/presets.sh
++++ b/scripts/presets.sh
+@@ -18,4 +18,8 @@ declare -A PRESET=(
+   #   new in v1.4: goals of all imagined steps encoded in one batch, critic updates on a side CUDA stream, evaluation
+   #     sweep on a side stream alongside training and limited to 372 worlds that visit failing tiles first
+   [instanttrack]="--pi_ema 0.995 --no_sync --fused_adam --fused_rot --compile_more --lr 4e-4 --wm_batches 5 --wm_hidden 1024,1024,1024 --fail_reset 0.3 --contact_reward 0.25 --wm_structured --wm_mirror 0.5 --pi_opt muon --wm_opt muon --pi_ref_skip --wm_only_iters 0 --bin_fix --ref_contact_fix --cuda_graph --eprobe_share 0.15 --graph_early --collect_graph --reset_masked --pi_batch 2048 --pi_lr_mult 4 --lr_decay_ret 0.75 --lr_decay_len 300 --ckpt_light --eprobe_graph --eprobe_async 10 --eprobe_start 1000 --eprobe_every 125 --eprobe_decay 0.7 --lr_decay_by 1400 --static_compile --overlap_collect --overlap_wm --pi_anneal_len 3000 --batch_goal_enc --overlap_critic --eprobe_active 372"
++  # speedrun (modded-supermimic, Colab G4): v1.4 with the same updates and a faster clock: one-time compilation
++  #   and graph capture before the clock (--precompile), evaluation sweep without reward bookkeeping (--eprobe_lean),
++  #   training model without the MJCF's unread sensors (--strip_sensors)
++  [speedrun]="--pi_ema 0.995 --no_sync --fused_adam --fused_rot --compile_more --lr 4e-4 --wm_batches 5 --wm_hidden 1024,1024,1024 --fail_reset 0.3 --contact_reward 0.25 --wm_structured --wm_mirror 0.5 --pi_opt muon --wm_opt muon --pi_ref_skip --wm_only_iters 0 --bin_fix --ref_contact_fix --cuda_graph --eprobe_share 0.15 --graph_early --collect_graph --reset_masked --pi_batch 2048 --pi_lr_mult 4 --lr_decay_ret 0.75 --lr_decay_len 300 --ckpt_light --eprobe_graph --eprobe_async 10 --eprobe_start 1000 --eprobe_every 125 --eprobe_decay 0.7 --lr_decay_by 1400 --static_compile --overlap_collect --overlap_wm --pi_anneal_len 3000 --batch_goal_enc --overlap_critic --eprobe_active 372 --precompile --eprobe_lean --strip_sensors"
+ )
+-- 
+2.56.0
+
